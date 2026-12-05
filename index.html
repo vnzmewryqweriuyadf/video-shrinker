@@ -76,7 +76,7 @@ details{margin-top:28px;color:var(--mute);font-size:14px}summary{cursor:pointer;
 <video id="prev" controls playsinline></video>
 
 <details><summary>How it works</summary>
-<p>Your phone's video chip re-encodes the picture at the bit rate that fits your limit and keeps the original sound as is. If a pass lands over the limit, it tries again by itself, up to 4 times. MP4 and MOV videos (iPhone, CapCut) use this fast mode; anything else falls back to slow mode, which plays the video once in real time.</p>
+<p>Your phone's video chip re-encodes the picture at the bit rate that fits your limit and keeps the original sound as is. First it test-encodes a few seconds from the start, middle and end to learn how your phone's encoder handles this video, then encodes once at the exact bit rate that fits. MP4 and MOV videos (iPhone, CapCut) use this fast mode; anything else falls back to slow mode, which plays the video once in real time.</p>
 <p>Very long videos at a small limit get blurry: 10 MB fits about 1 minute at 720p or 3 minutes at 480p. Trim first in Photos if quality matters.</p>
 <p>Works offline once it has been opened. Save opens the share sheet: tap Save Video to put it in Photos, or send it straight to Discord.</p></details>
 </main>
@@ -172,62 +172,82 @@ async function pickCodec(W,H,br,fps){
   }
   return null;
 }
-async function fastPass(d,factor){
+function planFast(d,factor){
   const vt=d.vt,cw=vt.video.width,ch=vt.video.height,short=Math.min(cw,ch);
   const target=limitMB*1e6*factor,vb=Math.max(120000,Math.floor((target*0.97-d.abytes-20000)*8/d.dur));
   let h=res==='auto'?(vb>4.5e6?1080:vb>2.2e6?720:vb>1e6?540:vb>500000?480:360):+res;h=Math.min(h,short);
-  const s=h/short,W=Math.round(cw*s/2)*2,H=Math.round(ch*s/2)*2,fps=Math.min(60,Math.round(vt.nb_samples/d.dur)||30);
-  const cfg=await pickCodec(W,H,vb,fps);if(!cfg)throw new Error('encoder not supported');
-  const audio=d.at&&d.adesc?{codec:'aac',numberOfChannels:d.at.audio.channel_count,sampleRate:d.at.audio.sample_rate}:undefined;
-  const mux=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),fastStart:'in-memory',firstTimestampBehavior:'offset',
-    video:{codec:'avc',width:W,height:H,rotation:d.rot},audio});
-  let fail=null,done=0;
-  const enc=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>fail=e});enc.configure(cfg);
+  const s=h/short;
+  return{cw,ch,W:Math.round(cw*s/2)*2,H:Math.round(ch*s/2)*2,fps:Math.min(60,Math.round(vt.nb_samples/d.dur)||30),vb};
+}
+// A few seconds from the start, middle and end, each starting on a keyframe: used to measure how this
+// phone's encoder really behaves on this video, so the full encode lands on the target the first time.
+function probeSamples(d){
+  const v=d.v,ts=d.vt.timescale,out=[];
+  for(const at of [0.05,0.45,0.8]){
+    let i=Math.floor(v.length*at);while(i>0&&!v[i].is_sync)i--;
+    const t0=v[i].cts;for(;i<v.length&&(v[i].cts-t0)/ts<3;i++)out.push(v[i]);
+  }
+  return out;
+}
+async function encodeRun(d,p,vb,samples,doMux,onProg){
+  const vt=d.vt,{cw,ch,W,H,fps}=p,cfg=await pickCodec(W,H,vb,fps);if(!cfg)throw new Error('encoder not supported');
+  const audio=doMux&&d.at&&d.adesc?{codec:'aac',numberOfChannels:d.at.audio.channel_count,sampleRate:d.at.audio.sample_rate}:undefined;
+  const mux=doMux?new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),fastStart:'in-memory',firstTimestampBehavior:'offset',
+    video:{codec:'avc',width:W,height:H,rotation:d.rot},audio}):null;
+  let fail=null,vbytes=0;
+  const enc=new VideoEncoder({output:(c,m)=>{vbytes+=c.byteLength;if(mux)mux.addVideoChunk(c,m)},error:e=>fail=e});enc.configure(cfg);
   const scale=W!==cw||H!==ch,cv=scale?new OffscreenCanvas(W,H):null,g=cv&&cv.getContext('2d');
   let n=0;const kf=Math.max(1,Math.round(fps*2));
   const dec=new VideoDecoder({error:e=>fail=e,output:f=>{
     const key=n++%kf===0;
     if(scale){g.drawImage(f,0,0,W,H);const nf=new VideoFrame(cv,{timestamp:f.timestamp,duration:f.duration||undefined});f.close();enc.encode(nf,{keyFrame:key});nf.close()}
-    else{enc.encode(f,{keyFrame:key});f.close()}
-    done++}});
+    else{enc.encode(f,{keyFrame:key});f.close()}}});
   dec.configure({codec:vt.codec,codedWidth:cw,codedHeight:ch,description:d.vdesc,hardwareAcceleration:'prefer-hardware'});
-  const ts=vt.timescale;let i=0;
-  for(const smp of d.v){
+  const ts=vt.timescale;let i=0,secs=0;
+  for(const smp of samples){
     if(fail)throw fail;
+    if(!doMux&&smp.is_sync&&i>0)n=0;   // probe segments restart on a keyframe
     dec.decode(new EncodedVideoChunk({type:smp.is_sync?'key':'delta',timestamp:Math.round(smp.cts/ts*1e6),duration:Math.round(smp.duration/ts*1e6),data:smp.data}));
+    secs+=smp.duration/ts;
     while(dec.decodeQueueSize>8||enc.encodeQueueSize>8)await new Promise(r=>setTimeout(r,4));
-    if(++i%15===0){const f=i/d.v.length;$('fill').style.width=(f*100)+'%';$('of').textContent='pass '+passNo+' · '+Math.round(f*100)+'%';await new Promise(r=>setTimeout(r,0))}
+    if(++i%15===0){onProg(i/samples.length);await new Promise(r=>setTimeout(r,0))}
   }
   await dec.flush();await enc.flush();dec.close();enc.close();if(fail)throw fail;
+  if(!mux)return{vbytes,secs};
   if(audio){const at=d.at.timescale;let first=true;
     for(const smp of d.a){mux.addAudioChunkRaw(smp.data,'key',Math.round(smp.cts/at*1e6),Math.round(smp.duration/at*1e6),
       first?{decoderConfig:{codec:/^mp4a\.40\.\d/.test(d.at.codec)?d.at.codec:'mp4a.40.2',numberOfChannels:audio.numberOfChannels,sampleRate:audio.sampleRate,description:d.adesc}}:undefined);first=false}}
   mux.finalize();
-  return{blob:new Blob([mux.target.buffer],{type:'video/mp4'}),W,H,vb};
+  return{blob:new Blob([mux.target.buffer],{type:'video/mp4'}),vbytes,secs};
 }
-let passNo=1;
 async function shrink(){
   if(!file)return;
   if(!fastOK())return slowShrink();
   try{localStorage.setItem('shrink',JSON.stringify({mb:limitMB}))}catch(e){}
   $('go').disabled=true;$('save').hidden=$('again').hidden=true;$('prev').style.display='none';result=null;
-  const t0=Date.now();
+  const t0=Date.now(),lim=limitMB*1e6;
+  // one progress bar for the whole job: measuring 0-8%, encoding 8-100%; time left comes from the real speed so far
+  let base=0,span=0.08,label='Getting ready';
+  const prog=f=>{const F=Math.min(0.999,base+span*f),el=(Date.now()-t0)/1000,left=F>0.03?el*(1-F)/F:null;
+    $('fill').style.width=(F*100)+'%';$('of').textContent=label+' · '+Math.round(F*100)+'%'+(left!=null?' · '+tfmt(left)+' left':'')};
   try{
-    const d=await demux();let factor=shrinkFactor,r=null,best=null;
-    for(passNo=1;passNo<=4;passNo++){
-      msg('Shrinking (pass '+passNo+')…');
-      r=await fastPass(d,factor);
-      const sz=r.blob.size,lim=limitMB*1e6;
-      if(sz<=lim&&(sz>=lim*0.82||passNo>=3||meta.size<=lim))break;   // under the limit and close enough: done
-      if(sz<=lim){best=r;factor*=Math.min(1.5,lim/sz*0.95);continue}   // well under: one more pass for better quality
-      factor*=limitMB*1e6/r.blob.size*0.96;
+    const d=await demux();prog(0);
+    const p=planFast(d,shrinkFactor);let vb=p.vb;
+    if(d.dur>12&&meta.size>lim){
+      label='Measuring';const pr=await encodeRun(d,p,p.vb,probeSamples(d),false,prog);
+      const ratio=pr.vbytes*8/pr.secs/p.vb;vb=Math.round(p.vb/Math.min(2,Math.max(0.5,ratio)));
     }
-    if(r.blob.size>limitMB*1e6&&best)r=best;
-    shrinkFactor=factor;result=r.blob;result.name=file.name.replace(/\.[^.]+$/,'')+'-'+Math.round(limitMB)+'mb.mp4';
-    const fits=result.size<=limitMB*1e6,secs=((Date.now()-t0)/1000).toFixed(0);
-    $('out').textContent=fmt(result.size);$('of').textContent=(fits?'fits under '+limitMB+' MB':'still over '+limitMB+' MB')+' · '+r.W+'×'+r.H;
-    $('fill').style.width=Math.min(100,result.size/(limitMB*1e6)*100)+'%';
-    msg((fits?'Done in '+secs+' s. Check it below, then tap Save video.':'Still over after 4 tries: pick 720p or 480p and shrink again.'),fits?'ok':'bad');
+    base=0.08;span=0.92;label='Shrinking';
+    let r=await encodeRun(d,p,vb,d.v,true,prog);
+    for(let k=0;k<2&&r.blob.size>lim;k++){   // rare: still over, so re-run a bit lower
+      vb=Math.round(vb*((lim*0.97-d.abytes)/(r.blob.size-d.abytes)));base=0.6;span=0.4;label='Fine-tuning';
+      r=await encodeRun(d,p,vb,d.v,true,prog);
+    }
+    result=r.blob;result.name=file.name.replace(/\.[^.]+$/,'')+'-'+Math.round(limitMB)+'mb.mp4';
+    const fits=result.size<=lim,secs=Math.round((Date.now()-t0)/1000);
+    $('out').textContent=fmt(result.size);$('of').textContent=(fits?'fits under '+limitMB+' MB':'still over '+limitMB+' MB')+' · '+p.W+'×'+p.H;
+    $('fill').style.width=Math.min(100,result.size/lim*100)+'%';
+    msg(fits?'Done in '+secs+' s. Check it below, then tap Save video.':'Still a little over: pick 720p or 480p and shrink again.',fits?'ok':'bad');
     $('prev').src=URL.createObjectURL(result);$('prev').style.display='block';
     $('save').hidden=!dl;$('again').hidden=fits;$('go').disabled=false;
   }catch(err){
