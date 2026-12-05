@@ -1,159 +1,350 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Video Shrinker</title>
-<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Shrinker"><meta name="theme-color" content="#101418">
+<title>Fitsy · Shrink Any File</title>
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-180.png"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Fitsy"><meta name="theme-color" content="#101418">
+<meta name="description" content="Shrink any video, photo or PDF to an exact size in MB. Free, private, works offline.">
 <style>
 /* VOICE: a pocket utility, calm and exact.
-   IDEA: a postal scale: you set the weight limit, it tells you if the parcel fits.
-   PICTURE: the size gauge (original vs target vs result) is the hero, live while encoding.
-   COLOUR and TYPE: white ground, ink #101418, one warm-yellow slab #ffd84a on the result figure; Manrope.
-   LAYOUT: one column, phone first: pick file, pick limit, big gauge, one button, save. */
+   IDEA: a postal scale: set the limit, it tells you if the parcel fits.
+   PICTURE: the size gauge (now vs limit vs result) is the hero, live while working.
+   COLOUR and TYPE: white ground, ink #101418, warm-yellow slab #ffd84a on the result figure; system font.
+   LAYOUT: one column, phone first: drop a file, pick where it's going, big gauge, one button, save. */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#5b6470,#9aa4b0);--line:light-dark(#e3e7ec,#262d36);--card:light-dark(#f6f7f9,#171d25);--hi:#ffd84a;--ok:#0a8a52;--bad:#d23b2f}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,system-ui,sans-serif;overflow-x:clip}
-main{max-width:560px;margin:0 auto;padding:clamp(20px,4vw,40px) 16px 48px}
-h1{font-size:34px;line-height:1.05;margin:0 0 6px;font-weight:800;text-wrap:balance}
-.sub{color:var(--mute);margin:0 0 22px}
-.pick{display:flex;align-items:center;gap:12px;border:2px dashed var(--line);border-radius:14px;padding:16px;cursor:pointer;min-height:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+main{max-width:560px;margin:0 auto;padding:clamp(18px,4vw,36px) 16px 48px;padding-top:max(18px,env(safe-area-inset-top))}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.logo{width:36px;height:36px;border-radius:10px;background:#101418;display:grid;place-items:center;flex:none}
+.brand b{font-size:20px;font-weight:800;letter-spacing:-.01em}
+h1{font-size:32px;line-height:1.05;margin:0 0 6px;font-weight:800;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 20px}
+.pick{position:relative;display:flex;align-items:center;gap:14px;border:2px dashed var(--line);border-radius:16px;padding:16px;cursor:pointer;min-height:72px}
+.pick.has{border-style:solid}
 .pick input{position:absolute;opacity:0;width:1px;height:1px}
-.pick b{font-size:17px}.pick span{color:var(--mute);font-size:14px;display:block;overflow-wrap:anywhere}
-.lbl{font-size:13px;color:var(--mute);margin:22px 0 8px;font-weight:700}
+.badge{flex:none;width:48px;height:48px;border-radius:12px;background:var(--card);display:grid;place-items:center;font-weight:800;font-size:12px;letter-spacing:.02em}
+.pick b{font-size:17px;display:block;overflow-wrap:anywhere}.pick span{color:var(--mute);font-size:14px;display:block}
+.lbl{font-size:13px;color:var(--mute);margin:20px 0 8px;font-weight:700}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
-.chips button,.btn{font:inherit;font-weight:700;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:10px 16px;min-height:44px;cursor:pointer}
+.chips button,.btn{font:inherit;font-weight:700;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:10px 15px;min-height:44px;cursor:pointer}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.chips input{font:inherit;font-size:16px;width:96px;border:1.5px solid var(--line);border-radius:999px;padding:9px 14px;background:var(--card);color:var(--ink);min-height:44px}
+.chips input{font:inherit;font-size:16px;width:92px;border:1.5px solid var(--line);border-radius:999px;padding:9px 14px;background:var(--card);color:var(--ink);min-height:44px}
 button:focus-visible,input:focus-visible,.pick:focus-within{outline:3px solid #0a5cff;outline-offset:2px}
-.gauge{margin:26px 0 8px;background:var(--card);border-radius:16px;padding:20px}
+.gauge{margin:24px 0 8px;background:var(--card);border-radius:16px;padding:20px}
 .big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 .big .n{font-size:clamp(40px,12vw,56px);font-weight:800;line-height:1;background:var(--hi);color:#101418;padding:4px 10px;border-radius:8px;white-space:nowrap}
 .big .of{color:var(--mute);white-space:nowrap}
 .bar{position:relative;height:14px;border-radius:7px;background:var(--line);margin:18px 0 8px;overflow:hidden}
 .bar i{position:absolute;inset:0 auto 0 0;background:var(--ink);border-radius:7px;width:0;transition:width .3s}
 .bar .lim{position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--bad)}
-.rows{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:14px;margin-top:12px}
+.rows{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:14px;margin:12px 0 0}
 .rows dt{color:var(--mute)}.rows dd{margin:0;text-align:right;white-space:nowrap;font-weight:700}
 .go{width:100%;margin-top:18px;background:var(--ink);color:var(--bg);border-color:var(--ink);font-size:17px;min-height:52px}
 .go:disabled{opacity:.45;cursor:default}
 .row2{display:flex;gap:10px;margin-top:10px}.row2 .btn{flex:1}
 .msg{font-size:14px;margin-top:12px;min-height:22px}.msg.bad{color:var(--bad)}.msg.ok{color:var(--ok)}
-video{width:100%;max-height:300px;border-radius:12px;margin-top:16px;background:#000;display:none}
+.prev{margin-top:16px;display:none}.prev video,.prev img{width:100%;max-height:320px;object-fit:contain;border-radius:12px;background:#000;display:block}
 details{margin-top:28px;color:var(--mute);font-size:14px}summary{cursor:pointer;font-weight:700;color:var(--ink);min-height:44px;display:flex;align-items:center}
+footer{margin-top:24px;font-size:13px;color:var(--mute)}footer a{color:inherit}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style></head><body><main>
-<h1>Shrink a video to fit</h1>
-<p class="sub">Pick a video, pick the size limit, tap Shrink. Everything stays on your phone.</p>
+<div class="brand"><span class="logo"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6M4 4v6M20 20h-6M20 20v-6M4 4l6 6M20 20l-6-6" stroke="#ffd84a" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg></span><b>Fitsy</b></div>
+<h1>Make any file fit</h1>
+<p class="sub">Videos, photos and PDFs, shrunk to the exact size you need. Nothing leaves your phone.</p>
 
-<label class="pick" for="file"><input type="file" id="file" accept="video/*">
-  <div><b id="fname">Choose a video</b><span id="finfo">From Photos or Files</span></div></label>
+<label class="pick" id="pick" for="file"><input type="file" id="file">
+  <span class="badge" id="badge">+</span>
+  <div><b id="fname">Choose a file</b><span id="finfo">Video, photo or PDF</span></div></label>
 
-<div class="lbl">Size limit</div>
+<div class="lbl">Where is it going?</div>
 <div class="chips" id="chips">
-  <button data-mb="10" aria-pressed="true">10 MB · Discord</button>
-  <button data-mb="25">25 MB</button>
-  <button data-mb="50">50 MB</button>
-  <button data-mb="100">100 MB</button>
-  <input id="custom" type="number" inputmode="decimal" min="1" step="1" placeholder="MB" aria-label="Custom size in MB">
+  <button data-mb="auto" aria-pressed="true">Auto</button>
+  <button data-mb="10">Discord · 10 MB</button>
+  <button data-mb="25">Email · 25 MB</button>
+  <button data-mb="2">Forms · 2 MB</button>
+  <input id="custom" type="number" inputmode="decimal" min="0.05" step="any" placeholder="MB" aria-label="Custom size in MB">
 </div>
 
-<div class="lbl">Quality</div>
+<div id="resBox"><div class="lbl">Video quality</div>
 <div class="chips" id="res">
   <button data-res="auto" aria-pressed="true">Auto</button>
   <button data-res="1080">1080p</button>
   <button data-res="720">720p</button>
   <button data-res="480">480p</button>
-</div>
+</div></div>
 
 <section class="gauge" aria-live="polite">
-  <div class="big"><span class="n" id="out">–</span><span class="of" id="of">pick a video</span></div>
+  <div class="big"><span class="n" id="out">–</span><span class="of" id="of">pick a file</span></div>
   <div class="bar"><i id="fill"></i><span class="lim" id="lim" style="left:100%"></span></div>
   <dl class="rows" id="rows"></dl>
 </section>
 
 <button class="btn go" id="go" disabled>Shrink</button>
-<div class="row2"><button class="btn" id="save" hidden>Save video</button><button class="btn" id="again" hidden>Smaller</button></div>
+<div class="row2"><button class="btn" id="save" hidden>Save or share</button><button class="btn" id="again" hidden>Smaller</button></div>
 <div class="msg" id="msg"></div>
-<video id="prev" controls playsinline></video>
+<div class="prev" id="prev"></div>
 
 <details><summary>How it works</summary>
-<p>Your phone's video chip re-encodes the picture at the bit rate that fits your limit and keeps the original sound as is. First it test-encodes a few seconds from the start, middle and end to learn how your phone's encoder handles this video, then encodes once at the exact bit rate that fits. MP4 and MOV videos (iPhone, CapCut) use this fast mode; anything else falls back to slow mode, which plays the video once in real time.</p>
-<p>Very long videos at a small limit get blurry: 10 MB fits about 1 minute at 720p or 3 minutes at 480p. Trim first in Photos if quality matters.</p>
-<p>Works offline once it has been opened. Save opens the share sheet: tap Save Video to put it in Photos, or send it straight to Discord.</p></details>
+<p><b>Videos:</b> your phone's video chip re-encodes the picture at the exact bit rate that fits and keeps the original sound. It first test-encodes a few seconds to learn how your phone handles this video, so it lands on the size the first time.</p>
+<p><b>Photos:</b> it finds the highest quality that fits, and only makes the picture smaller if it has to. HEIC photos come out as JPG.</p>
+<p><b>PDFs:</b> it re-compresses the pictures inside and keeps the text sharp and selectable. If that is not enough for a tiny limit, it turns pages into images, and tells you.</p>
+<p><b>Auto</b> picks a good balance: a big size cut with no visible loss.</p>
+<p>Everything happens on your phone and works offline. Save opens the share sheet: Save to Photos or Files, or send it straight to Discord, Mail or Messages.</p></details>
+<footer>Fitsy · <a href="privacy.html">Privacy</a> · No account, no uploads.</footer>
 </main>
 <script src="mp4box.all.min.js"></script>
 <script src="mp4-muxer.min.js"></script>
+<script src="pdf-lib.min.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
-let file=null,meta=null,limitMB=10,res='auto',result=null,shrinkFactor=1,dl=true;
-const fmt=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':(b/1e6).toFixed(b<1e7?2:1)+' MB';
-const tfmt=s=>{s=Math.round(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
-const mime=()=>['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||'';
+let file=null,kind=null,meta=null,limit='auto',res='auto',result=null,resultName='',extraFactor=1,busy=false;
+const fmt=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?(b/1e6).toFixed(b<1e7?2:1)+' MB':Math.max(1,Math.round(b/1e3))+' KB';
+const tfmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const msg=(t,c)=>{const m=$('msg');m.textContent=t;m.className='msg '+(c||'')};
+const setChip=(g,b)=>{for(const x of g.querySelectorAll('button'))x.setAttribute('aria-pressed',x===b?'true':'false')};
+const limitBytes=()=>limit==='auto'?null:limit*1e6;
+const base=n=>n.replace(/\.[^.]+$/,'');
 
-function plan(){
-  if(!meta)return null;
-  const target=limitMB*1e6*0.92*shrinkFactor, aud=meta.dur>240?64000:96000;
-  const vbr=Math.max(150000,Math.floor(target*8/meta.dur-aud));
-  let h=res==='auto'?(vbr>4.5e6?1080:vbr>2.2e6?720:vbr>1e6?540:vbr>500000?480:360):+res;
-  const short=Math.min(meta.w,meta.h);h=Math.min(h,short);
-  const s=h/short,W=Math.round(meta.w*s/2)*2,H=Math.round(meta.h*s/2)*2;
-  return{vbr,aud,W,H,fps:Math.min(30,meta.fps||30)};
+// ---------- detect the file from its first bytes, not its name
+async function detect(f){
+  const h=new Uint8Array(await f.slice(0,16).arrayBuffer()),s=String.fromCharCode(...h);
+  if(s.startsWith('%PDF'))return'pdf';
+  if(h[0]===0xFF&&h[1]===0xD8)return'image';
+  if(s.startsWith('\x89PNG')||s.startsWith('GIF8')||(s.startsWith('RIFF')&&s.slice(8,12)==='WEBP'))return'image';
+  if(s.slice(4,8)==='ftyp'){const b=s.slice(8,12);if(/heic|heix|hevc|heim|heis|mif1|msf1|avif/.test(b))return'image';return'video'}
+  if(h[0]===0x1A&&h[1]===0x45&&h[2]===0xDF&&h[3]===0xA3)return'video';
+  if(f.type.startsWith('video/'))return'video';if(f.type.startsWith('image/'))return'image';if(f.type==='application/pdf')return'pdf';
+  return'other';
 }
-function draw(){
-  const p=plan(),rows=$('rows');
-  $('lim').style.left='100%';
-  if(!meta){rows.innerHTML='';return}
-  const fits=meta.size<=limitMB*1e6;
-  if(!result){$('out').textContent=fmt(meta.size);$('of').textContent=fits?'already under '+limitMB+' MB':'now · limit '+limitMB+' MB';
-    $('fill').style.width='100%';$('lim').style.left=Math.min(100,limitMB*1e6/meta.size*100)+'%'}
-  rows.innerHTML=[['Original',fmt(meta.size)],['Length',tfmt(meta.dur)],['Original size',meta.w+'×'+meta.h],
-    ['New size',p.W+'×'+p.H],['Video bit rate',(p.vbr/1e6).toFixed(2)+' Mbps'],['Time to shrink','about '+tfmt(meta.dur)]]
-    .map(r=>'<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('');
-  $('go').disabled=!file||!mime();
-  if(!mime())msg('This browser cannot record video. Open the page in Safari or Chrome.','bad');
-}
-function msg(t,c){const m=$('msg');m.textContent=t;m.className='msg '+(c||'')}
-function setChip(group,btn){for(const b of group.querySelectorAll('button'))b.setAttribute('aria-pressed',b===btn?'true':'false')}
-
-$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;setChip($('chips'),b);limitMB=+b.dataset.mb;$('custom').value='';shrinkFactor=1;result=null;draw()});
-$('custom').addEventListener('input',e=>{const v=parseFloat(e.target.value);if(v>0){setChip($('chips'),null);limitMB=v;shrinkFactor=1;result=null;draw()}});
-$('res').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;setChip($('res'),b);res=b.dataset.res;draw()});
-try{const s=JSON.parse(localStorage.getItem('shrink')||'{}');if(s.mb){limitMB=s.mb;const b=document.querySelector('[data-mb="'+s.mb+'"]');if(b)setChip($('chips'),b);else{setChip($('chips'),null);$('custom').value=s.mb}}}catch(e){}
+const LABEL={video:'VIDEO',image:'PHOTO',pdf:'PDF',other:'FILE'};
 
 $('file').addEventListener('change',async e=>{
-  file=e.target.files[0];result=null;shrinkFactor=1;$('save').hidden=$('again').hidden=true;$('prev').style.display='none';msg('');
+  file=e.target.files[0];result=null;extraFactor=1;meta=null;$('save').hidden=$('again').hidden=true;$('prev').style.display='none';msg('');
   if(!file)return;
-  $('fname').textContent=file.name;$('finfo').textContent='Reading…';
-  const v=document.createElement('video');v.preload='metadata';v.muted=true;v.playsInline=true;v.src=URL.createObjectURL(file);
-  await new Promise((ok,no)=>{v.onloadedmetadata=ok;v.onerror=()=>no()}).catch(()=>{});
-  if(!v.duration||!isFinite(v.duration)){$('finfo').textContent='Could not read this video';meta=null;draw();return}
-  meta={dur:v.duration,w:v.videoWidth||1080,h:v.videoHeight||1920,size:file.size,fps:30};
-  $('finfo').textContent=fmt(file.size)+' · '+tfmt(v.duration);URL.revokeObjectURL(v.src);draw();
+  kind=await detect(file);$('badge').textContent=LABEL[kind];$('pick').classList.add('has');
+  $('fname').textContent=file.name;$('finfo').textContent='Reading…';$('resBox').hidden=kind!=='video';
+  try{
+    if(kind==='video'){
+      const v=document.createElement('video');v.preload='metadata';v.muted=true;v.playsInline=true;v.src=URL.createObjectURL(file);
+      await new Promise((ok,no)=>{v.onloadedmetadata=ok;v.onerror=no});
+      meta={dur:v.duration,w:v.videoWidth,h:v.videoHeight};URL.revokeObjectURL(v.src);
+      $('finfo').textContent='Video · '+fmt(file.size)+' · '+tfmt(meta.dur)+' · '+meta.w+'×'+meta.h;
+    }else if(kind==='image'){
+      const im=await loadImg(file);meta={w:im.naturalWidth,h:im.naturalHeight};URL.revokeObjectURL(im.src);
+      $('finfo').textContent='Photo · '+fmt(file.size)+' · '+meta.w+'×'+meta.h;
+    }else if(kind==='pdf'){
+      const doc=await PDFLib.PDFDocument.load(await file.arrayBuffer(),{ignoreEncryption:true,updateMetadata:false});
+      meta={pages:doc.getPageCount()};$('finfo').textContent='PDF · '+fmt(file.size)+' · '+meta.pages+' page'+(meta.pages>1?'s':'');
+    }else{$('finfo').textContent=fmt(file.size)+' · this type is not supported yet'}
+  }catch(err){$('finfo').textContent=fmt(file.size)+' · could not read this file';kind='other'}
+  draw();
+});
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;setChip($('chips'),b);limit=b.dataset.mb==='auto'?'auto':+b.dataset.mb;$('custom').value='';extraFactor=1;result=null;draw()});
+$('custom').addEventListener('input',e=>{const v=parseFloat(e.target.value);if(v>0){setChip($('chips'),null);limit=v;extraFactor=1;result=null;draw()}});
+$('res').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;setChip($('res'),b);res=b.dataset.res;draw()});
+try{const s=JSON.parse(localStorage.getItem('fitsy')||'{}');if(s.limit&&s.limit!=='auto'){limit=s.limit;const b=document.querySelector('[data-mb="'+s.limit+'"]');if(b)setChip($('chips'),b);else{setChip($('chips'),null);$('custom').value=s.limit}}}catch(e){}
+
+function draw(){
+  const rows=$('rows'),L=limitBytes();
+  if(!file){rows.innerHTML='';$('go').disabled=true;return}
+  if(!result){$('out').textContent=fmt(file.size);$('of').textContent=L?(file.size<=L?'already under '+limit+' MB':'now · limit '+limit+' MB'):'now · Auto';
+    $('fill').style.width='100%';$('lim').style.left=L?Math.min(100,L/file.size*100)+'%':'100%'}
+  const r=[['Type',{video:'Video',image:'Photo',pdf:'PDF',other:'Not supported yet'}[kind]],['Size now',fmt(file.size)],['Target',L?limit+' MB':'Auto (best balance)']];
+  if(kind==='video'&&meta)r.push(['Length',tfmt(meta.dur)]);
+  rows.innerHTML=r.map(x=>'<dt>'+x[0]+'</dt><dd>'+x[1]+'</dd>').join('');
+  $('go').disabled=busy||kind==='other';
+}
+
+// ---------- shared progress: one bar, time left from the real speed so far
+let t0=0,pBase=0,pSpan=1,pLabel='';
+function phase(label,b,s){pLabel=label;pBase=b;pSpan=s}
+function prog(f){const F=Math.min(.999,pBase+pSpan*f),el=(Date.now()-t0)/1000,left=F>.04?el*(1-F)/F:null;
+  $('fill').style.width=(F*100)+'%';$('lim').style.left='100%';$('of').textContent=pLabel+' · '+Math.round(F*100)+'%'+(left!=null?' · '+tfmt(left)+' left':'')}
+
+$('go').addEventListener('click',run);
+$('again').addEventListener('click',()=>{extraFactor*=0.85;run()});
+async function run(){
+  if(!file||busy)return;busy=true;$('go').disabled=true;$('save').hidden=$('again').hidden=true;$('prev').style.display='none';result=null;
+  try{localStorage.setItem('fitsy',JSON.stringify({limit}))}catch(e){}
+  t0=Date.now();phase('Starting',0,1);prog(0);
+  try{
+    let r;
+    if(kind==='video')r=await shrinkVideo();
+    else if(kind==='image')r=await shrinkImage();
+    else if(kind==='pdf')r=await shrinkPDF();
+    if(r)finish(r);
+  }catch(err){msg('Something went wrong: '+String(err&&err.message||err).slice(0,80),'bad')}
+  busy=false;$('go').disabled=false;
+}
+function finish(r){
+  result=r.blob;resultName=r.name;window.__fitsyLast=result;const L=limitBytes(),fits=!L||result.size<=L,secs=Math.max(1,Math.round((Date.now()-t0)/1000));
+  const saved=Math.max(0,Math.round((1-result.size/file.size)*100));
+  $('out').textContent=fmt(result.size);$('of').textContent=(L?(fits?'fits under '+limit+' MB':'still over '+limit+' MB'):saved+'% smaller')+(r.note?' · '+r.note:'');
+  $('fill').style.width=(L?Math.min(100,result.size/L*100):Math.min(100,result.size/file.size*100))+'%';
+  msg(r.warn?r.warn:fits?'Done in '+secs+' s, '+saved+'% smaller. Tap Save or share.':'Still a little over. Tap Smaller to try again.',r.warn?'bad':fits?'ok':'bad');
+  const pv=$('prev');pv.innerHTML='';const u=URL.createObjectURL(result);
+  if(kind==='video'){const v=document.createElement('video');v.controls=true;v.playsInline=true;v.src=u;pv.appendChild(v)}
+  else if(kind==='image'){const i=document.createElement('img');i.alt='Result';i.src=u;pv.appendChild(i)}
+  pv.style.display=kind==='pdf'?'none':'block';
+  $('save').hidden=false;$('again').hidden=fits;
+}
+$('save').addEventListener('click',async()=>{
+  if(!result)return;const f=new File([result],resultName,{type:result.type});
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});msg('Shared: '+f.name,'ok');return}}
+  catch(e){if(e&&e.name==='AbortError'){msg('Cancelled.');return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();msg('Saved: '+f.name,'ok');
 });
 
-$('go').addEventListener('click',shrink);
-$('again').addEventListener('click',()=>{shrinkFactor*=result&&result.size>limitMB*1e6?limitMB*1e6/result.size*0.95:0.8;shrink()});
+// ================= PHOTOS =================
+function loadImg(blob){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('could not open this photo'));i.src=URL.createObjectURL(blob)})}
+const toBlob=(c,type,q)=>new Promise(r=>c.toBlob(r,type,q));
+function hasAlpha(c){const w=Math.min(c.width,64),h=Math.min(c.height,64),t=document.createElement('canvas');t.width=w;t.height=h;const tg=t.getContext('2d');tg.drawImage(c,0,0,w,h);
+  const d=tg.getImageData(0,0,w,h).data;for(let i=3;i<d.length;i+=4)if(d[i]<250)return true;return false}
+function drawScaled(img,maxSide){const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height,s=Math.min(1,maxSide/Math.max(iw,ih)),c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(iw*s));c.height=Math.max(1,Math.round(ih*s));const g=c.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(img,0,0,c.width,c.height);return c}
+// best quality that fits `target` bytes; shrinks the picture only when even low quality is too big
+async function fitJPEG(img,target,startSide,minQ=0.45){
+  let side=startSide,best=null,tries=0;
+  while(tries++<8){
+    const c=drawScaled(img,side);let lo=minQ,hi=0.95,ok=null;
+    const top=await toBlob(c,'image/jpeg',hi);if(top.size<=target)return{blob:top,w:c.width,h:c.height};
+    for(let k=0;k<6;k++){const q=(lo+hi)/2,b=await toBlob(c,'image/jpeg',q);if(b.size<=target){ok={blob:b,w:c.width,h:c.height};lo=q}else hi=q;prog(Math.min(.95,(tries-1+k/6)/4))}
+    if(ok)return ok;
+    const low=await toBlob(c,'image/jpeg',minQ);best={blob:low,w:c.width,h:c.height};
+    side=Math.max(64,Math.floor(Math.max(c.width,c.height)*Math.sqrt(target/low.size)*0.95));
+  }
+  return best;
+}
+async function shrinkImage(){
+  phase('Shrinking',0,1);
+  const img=await loadImg(file),L=limitBytes(),longSide=Math.max(img.naturalWidth,img.naturalHeight);
+  const alpha=hasAlpha(drawScaled(img,256));let r;
+  if(alpha){   // transparent PNG: keep PNG, make it smaller in pixels until it fits
+    let side=L?longSide:Math.min(longSide,2560),c=drawScaled(img,side),b=await toBlob(c,'image/png');
+    for(let k=0;L&&k<10&&b.size>L*extraFactor;k++){side=Math.floor(side*Math.sqrt(L*extraFactor/b.size)*0.95);c=drawScaled(img,side);b=await toBlob(c,'image/png');prog(k/10)}
+    r={blob:b,w:c.width,h:c.height,ext:'png'};
+  }else if(!L){   // Auto: sharp up to 3000 px on the long side, quality 0.82
+    const c=drawScaled(img,Math.min(longSide,3000)),b=await toBlob(c,'image/jpeg',0.82*extraFactor);
+    r={blob:b,w:c.width,h:c.height,ext:'jpg'};
+  }else{r=await fitJPEG(img,L*0.985*extraFactor,longSide);r.ext='jpg'}
+  URL.revokeObjectURL(img.src);
+  if(!L&&r.blob.size>=file.size)return{blob:file,name:file.name,note:'already small',warn:'This photo is already about as small as it gets at this quality.'};
+  return{blob:r.blob,name:base(file.name)+'-fitsy.'+r.ext,note:r.w+'×'+r.h};
+}
 
-// FAST PATH: hardware encoder (WebCodecs). Reads the file once, keeps the original audio untouched,
-// re-encodes only the video at the bit rate that fits, and retries by itself if it lands over the limit.
+// ================= PDF =================
+async function shrinkPDF(){
+  const L=limitBytes(),src=new Uint8Array(await file.arrayBuffer());
+  phase('Reading',0,.1);prog(0);
+  const {PDFDocument,PDFName,PDFRawStream,PDFNumber}=PDFLib;
+  const doc0=await PDFDocument.load(src,{ignoreEncryption:true,updateMetadata:false});
+  const imgs=[],masks=new Set(),all=[...doc0.context.enumerateIndirectObjects()];   // pictures inside the PDF
+  for(const [,obj] of all){if(obj instanceof PDFRawStream){const m=obj.dict.get(PDFName.of('SMask'));if(m)masks.add(String(m))}}
+  for(const [ref,obj] of all){
+    if(!(obj instanceof PDFRawStream)||masks.has(String(ref)))continue;const d=obj.dict;
+    if(String(d.get(PDFName.of('Subtype')))!=='/Image'||obj.contents.length<40000)continue;
+    let f=String(d.get(PDFName.of('Filter'))||'').replace(/[\[\]\s]/g,''),cs=String(d.get(PDFName.of('ColorSpace'))||''),bpc=String(d.get(PDFName.of('BitsPerComponent'))||'8');
+    if(d.get(PDFName.of('ImageMask')))continue;
+    let bytes=obj.contents;if(f.startsWith('/ASCII85Decode')){try{bytes=a85(bytes)}catch(e){continue}f=f.slice(14)}
+    if(f==='/DCTDecode'&&!/CMYK|Indexed|Separation|DeviceN|Lab/.test(cs))imgs.push({ref,bytes,type:'jpg'});
+    else if(f==='/FlateDecode'&&/^\/Device(RGB|Gray)$/.test(cs)&&bpc==='8'){
+      const p=d.get(PDFName.of('DecodeParms')),pr=p&&p.get?+String(p.get(PDFName.of('Predictor'))||1):1;
+      imgs.push({ref,bytes,type:'raw',w:+String(d.get(PDFName.of('Width'))),h:+String(d.get(PDFName.of('Height'))),ch:/RGB/.test(cs)?3:1,pred:pr});
+    }
+  }
+  const imgBytes=imgs.reduce((s,x)=>s+x.bytes.length,0);
+  if(!imgs.length||imgBytes<src.length*0.15){
+    if(!L||src.length<=L){const b=await resave(src);const kept=b.size<file.size?b:file;
+      return{blob:kept,name:base(file.name)+'-fitsy.pdf',note:'mostly text',warn:kept.size>=file.size*0.95?'This PDF is mostly text, so it is already about as small as it gets.':null}}
+    return rasterPDF(src,L);
+  }
+  phase('Reading pictures',.1,.2);const dec=[];
+  for(let i=0;i<imgs.length;i++){const x=imgs[i];try{dec.push({ref:x.ref,img:x.type==='jpg'?await loadImg(new Blob([x.bytes],{type:'image/jpeg'})):await rawToCanvas(x)})}catch(e){}prog(i/imgs.length)}
+  if(!dec.length)return L&&src.length>L?rasterPDF(src,L):{blob:file,name:file.name,note:'unchanged',warn:'Could not compress the pictures in this PDF.'};
+  const other=src.length-imgBytes;
+  async function build(q,side){
+    const doc=await PDFDocument.load(src,{ignoreEncryption:true,updateMetadata:false});
+    for(const x of dec){
+      const c=drawScaled(x.img,side),b=new Uint8Array(await (await toBlob(c,'image/jpeg',q)).arrayBuffer());
+      const old=doc.context.lookup(x.ref);if(b.length>=old.contents.length)continue;
+      const dict=old.dict.clone(doc.context);dict.set(PDFName.of('Width'),PDFNumber.of(c.width));dict.set(PDFName.of('Height'),PDFNumber.of(c.height));
+      dict.set(PDFName.of('ColorSpace'),PDFName.of('DeviceRGB'));dict.set(PDFName.of('BitsPerComponent'),PDFNumber.of(8));dict.delete(PDFName.of('Decode'));dict.delete(PDFName.of('DecodeParms'));
+      dict.set(PDFName.of('Filter'),PDFName.of('DCTDecode'));dict.set(PDFName.of('Length'),PDFNumber.of(b.length));
+      doc.context.assign(x.ref,PDFRawStream.of(dict,b));
+    }
+    return new Blob([await doc.save({useObjectStreams:true})],{type:'application/pdf'});
+  }
+  const maxSide=Math.max(...dec.map(x=>Math.max(x.img.naturalWidth||x.img.width,x.img.naturalHeight||x.img.height)),1);
+  const plan=!L?[[0.7,Math.min(maxSide,2200)]]:[[0.75,Math.min(maxSide,2400)],[0.6,1600],[0.5,1200],[0.42,900],[0.35,650]];
+  let out=null;phase('Shrinking',.3,.7);
+  for(let i=0;i<plan.length;i++){
+    out=await build(plan[i][0]*Math.min(1,extraFactor+0.1),plan[i][1]);prog((i+1)/plan.length);
+    if(!L||out.size<=L*0.99)break;
+    const need=(L-other)/Math.max(1,out.size-other);if(need<0.25&&i<plan.length-2)i++;   // far over: skip a step
+  }
+  dec.forEach(x=>{if(x.img.src)URL.revokeObjectURL(x.img.src)});
+  if(L&&out.size>L){const r=await rasterPDF(src,L);r.warn='Turned pages into images to reach '+limit+' MB, so text can no longer be selected.';return r}
+  return{blob:out.size<file.size?out:file,name:base(file.name)+'-fitsy.pdf',note:'text kept'};
+}
+function a85(b){const out=[];let t=0,n=0;
+  for(let i=0;i<b.length;i++){const c=b[i];if(c===126)break;if(c<33||c>117){if(c===122&&n===0)out.push(0,0,0,0);continue}
+    t=t*85+(c-33);if(++n===5){out.push(t>>>24&255,t>>>16&255,t>>>8&255,t&255);t=0;n=0}}
+  if(n){for(let k=n;k<5;k++)t=t*85+84;const q=[t>>>24&255,t>>>16&255,t>>>8&255,t&255];out.push(...q.slice(0,n-1))}
+  return new Uint8Array(out)}
+// Flate (zip-compressed) pictures: unzip, undo the PNG row filters, paint onto a canvas
+async function rawToCanvas(x){
+  const raw=new Uint8Array(await new Response(new Blob([x.bytes]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+  const {w,h,ch}=x,row=w*ch;let px=raw;
+  if(x.pred>=10){px=new Uint8Array(row*h);let prev=new Uint8Array(row);
+    for(let y=0;y<h;y++){const t=raw[y*(row+1)],inp=raw.subarray(y*(row+1)+1,(y+1)*(row+1)),out=px.subarray(y*row,(y+1)*row);
+      for(let i=0;i<row;i++){const a=i>=ch?out[i-ch]:0,b=prev[i],c=i>=ch?prev[i-ch]:0;let v=inp[i];
+        if(t===1)v+=a;else if(t===2)v+=b;else if(t===3)v+=(a+b)>>1;else if(t===4){const p=a+b-c,pa=Math.abs(p-a),pb=Math.abs(p-b),pc=Math.abs(p-c);v+=pa<=pb&&pa<=pc?a:pb<=pc?b:c}
+        out[i]=v&255}
+      prev=out}}
+  if(px.length<row*h)throw new Error('bad picture');
+  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d'),im=g.createImageData(w,h),o=im.data;
+  for(let i=0,j=0;i<w*h;i++,j+=ch){if(ch===3){o[i*4]=px[j];o[i*4+1]=px[j+1];o[i*4+2]=px[j+2]}else{o[i*4]=o[i*4+1]=o[i*4+2]=px[j]}o[i*4+3]=255}
+  g.putImageData(im,0,0);return c;
+}
+async function resave(src){const doc=await PDFLib.PDFDocument.load(src,{ignoreEncryption:true,updateMetadata:false});return new Blob([await doc.save({useObjectStreams:true})],{type:'application/pdf'})}
+let pdfjsReady=null;
+function loadPdfjs(){return pdfjsReady||(pdfjsReady=new Promise((ok,no)=>{const s=document.createElement('script');s.src='pdf.min.js';s.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js';ok()};s.onerror=no;document.head.appendChild(s)}))}
+async function rasterPDF(src,L){
+  await loadPdfjs();phase('Turning pages into images',.3,.7);
+  const pdf=await pdfjsLib.getDocument({data:src.slice()}).promise,n=pdf.numPages,per=L*0.95/n;
+  const out=await PDFLib.PDFDocument.create();
+  for(let i=1;i<=n;i++){
+    const pg=await pdf.getPage(i),vp1=pg.getViewport({scale:1}),scale=Math.min(2.2,Math.max(0.6,Math.sqrt(per/(vp1.width*vp1.height*0.11))));
+    const vp=pg.getViewport({scale}),c=document.createElement('canvas');c.width=Math.ceil(vp.width);c.height=Math.ceil(vp.height);
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:g,viewport:vp}).promise;
+    const img=await loadImg(await toBlob(c,'image/jpeg',0.9)),fit=await fitJPEG(img,per*extraFactor,Math.max(c.width,c.height),0.3);URL.revokeObjectURL(img.src);
+    const jp=await out.embedJpg(new Uint8Array(await fit.blob.arrayBuffer())),page=out.addPage([vp1.width,vp1.height]);
+    page.drawImage(jp,{x:0,y:0,width:vp1.width,height:vp1.height});prog(i/n);
+  }
+  return{blob:new Blob([await out.save({useObjectStreams:true})],{type:'application/pdf'}),name:base(file.name)+'-fitsy.pdf',note:'pages as images',warn:'Text in this PDF can no longer be selected.'};
+}
+
+// ================= VIDEO =================
 let demuxed=null;
-const fastOK=()=>!!(window.VideoEncoder&&window.VideoDecoder&&window.MP4Box&&window.Mp4Muxer&&file&&(/\.(mp4|mov|m4v)$/i.test(file.name||'')||/mp4|quicktime/.test(file.type)));
+const fastOK=()=>!!(window.VideoEncoder&&window.VideoDecoder&&window.MP4Box&&window.Mp4Muxer);
 async function demux(){
   if(demuxed&&demuxed.file===file)return demuxed;
-  msg('Reading the video…');
   const buf=await file.arrayBuffer();buf.fileStart=0;
   const mp=MP4Box.createFile(),out={file,v:[],a:[]};
   const ready=new Promise((ok,no)=>{mp.onReady=ok;mp.onError=no});
   mp.onSamples=(id,u,s)=>{(id===out.vt.id?out.v:out.a).push(...s)};
   mp.appendBuffer(buf);mp.flush();
-  const info=await ready;
+  const info=await Promise.race([ready,sleep(8000).then(()=>{throw new Error('not an MP4/MOV video')})]);
   out.vt=info.videoTracks[0];out.at=info.audioTracks[0];if(!out.vt)throw new Error('no video track');
-  const desc=t=>{const e=mp.getTrackById(t.id).mdia.minf.stbl.stsd.entries[0];return e};
-  const ve=desc(out.vt),box=ve.avcC||ve.hvcC||ve.vpcC||ve.av1C;
+  const entry=t=>mp.getTrackById(t.id).mdia.minf.stbl.stsd.entries[0];
+  const ve=entry(out.vt),box=ve.avcC||ve.hvcC||ve.vpcC||ve.av1C;
   if(box){const DS=window.DataStream||MP4Box.DataStream,ds=new DS(undefined,0,DS.BIG_ENDIAN);box.write(ds);out.vdesc=new Uint8Array(ds.buffer,8)}
-  if(out.at){const ae=desc(out.at);let x=null;try{x=ae.esds.esd.descs[0].descs[0].data}catch(e){}
+  if(out.at){const ae=entry(out.at);let x=null;try{x=ae.esds.esd.descs[0].descs[0].data}catch(e){}
     if(!x){const sr=out.at.audio.sample_rate,ch=out.at.audio.channel_count,fi=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000].indexOf(sr);
-      if(fi>=0){const v=(2<<11)|(fi<<7)|(ch<<3);x=new Uint8Array([v>>8,v&255])}}   // AAC-LC config built from rate + channels
+      if(fi>=0){const v=(2<<11)|(fi<<7)|(ch<<3);x=new Uint8Array([v>>8,v&255])}}
     out.adesc=x?new Uint8Array(x):null;if(!/^mp4a/.test(out.at.codec||''))out.adesc=null}
   mp.setExtractionOptions(out.vt.id,null,{nbSamples:out.vt.nb_samples});
   if(out.at)mp.setExtractionOptions(out.at.id,null,{nbSamples:out.at.nb_samples});
@@ -161,7 +352,7 @@ async function demux(){
   const m=out.vt.matrix||[65536,0,0,0,65536,0,0,0,1073741824];
   out.rot=((Math.round(Math.atan2(m[1],m[0])*180/Math.PI/90)*90)%360+360)%360;
   out.dur=out.vt.duration/out.vt.timescale||meta.dur;
-  out.abytes=out.a.reduce((s,x)=>s+x.size,0);
+  out.abytes=out.adesc?out.a.reduce((s,x)=>s+x.size,0):0;
   demuxed=out;return out;
 }
 async function pickCodec(W,H,br,fps){
@@ -172,45 +363,40 @@ async function pickCodec(W,H,br,fps){
   }
   return null;
 }
-function planFast(d,factor){
+function planFast(d,L){
   const vt=d.vt,cw=vt.video.width,ch=vt.video.height,short=Math.min(cw,ch);
-  const target=limitMB*1e6*factor,vb=Math.max(120000,Math.floor((target*0.97-d.abytes-20000)*8/d.dur));
-  let h=res==='auto'?(vb>4.5e6?1080:vb>2.2e6?720:vb>1e6?540:vb>500000?480:360):+res;h=Math.min(h,short);
+  let vb;
+  if(L)vb=Math.max(120000,Math.floor((L*extraFactor*0.97-d.abytes-20000)*8/d.dur));
+  else{const srcvb=(file.size-d.abytes)*8/d.dur,px=Math.min(1080,short)/short;vb=Math.max(600000,Math.min(srcvb*0.5,6e6*px*px+1.5e6)*extraFactor)}   // Auto: about half the size, capped at a clean 1080p bit rate
+  let h=res==='auto'?(L?(vb>4.5e6?1080:vb>2.2e6?720:vb>1e6?540:vb>500000?480:360):1080):+res;h=Math.min(h,short);
   const s=h/short;
-  return{cw,ch,W:Math.round(cw*s/2)*2,H:Math.round(ch*s/2)*2,fps:Math.min(60,Math.round(vt.nb_samples/d.dur)||30),vb};
+  return{cw,ch,W:Math.round(cw*s/2)*2,H:Math.round(ch*s/2)*2,fps:Math.min(60,Math.round(vt.nb_samples/d.dur)||30),vb:Math.round(vb)};
 }
-// A few seconds from the start, middle and end, each starting on a keyframe: used to measure how this
-// phone's encoder really behaves on this video, so the full encode lands on the target the first time.
 function probeSamples(d){
   const v=d.v,ts=d.vt.timescale,out=[];
-  for(const at of [0.05,0.45,0.8]){
-    let i=Math.floor(v.length*at);while(i>0&&!v[i].is_sync)i--;
-    const t0=v[i].cts;for(;i<v.length&&(v[i].cts-t0)/ts<3;i++)out.push(v[i]);
-  }
+  for(const at of [0.05,0.45,0.8]){let i=Math.floor(v.length*at);while(i>0&&!v[i].is_sync)i--;const t=v[i].cts;for(;i<v.length&&(v[i].cts-t)/ts<3;i++)out.push(v[i])}
   return out;
 }
-async function encodeRun(d,p,vb,samples,doMux,onProg){
+async function encodeRun(d,p,vb,samples,doMux){
   const vt=d.vt,{cw,ch,W,H,fps}=p,cfg=await pickCodec(W,H,vb,fps);if(!cfg)throw new Error('encoder not supported');
   const audio=doMux&&d.at&&d.adesc?{codec:'aac',numberOfChannels:d.at.audio.channel_count,sampleRate:d.at.audio.sample_rate}:undefined;
-  const mux=doMux?new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),fastStart:'in-memory',firstTimestampBehavior:'offset',
-    video:{codec:'avc',width:W,height:H,rotation:d.rot},audio}):null;
+  const mux=doMux?new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),fastStart:'in-memory',firstTimestampBehavior:'offset',video:{codec:'avc',width:W,height:H,rotation:d.rot},audio}):null;
   let fail=null,vbytes=0;
   const enc=new VideoEncoder({output:(c,m)=>{vbytes+=c.byteLength;if(mux)mux.addVideoChunk(c,m)},error:e=>fail=e});enc.configure(cfg);
   const scale=W!==cw||H!==ch,cv=scale?new OffscreenCanvas(W,H):null,g=cv&&cv.getContext('2d');
   let n=0;const kf=Math.max(1,Math.round(fps*2));
-  const dec=new VideoDecoder({error:e=>fail=e,output:f=>{
-    const key=n++%kf===0;
+  const dec=new VideoDecoder({error:e=>fail=e,output:f=>{const key=n++%kf===0;
     if(scale){g.drawImage(f,0,0,W,H);const nf=new VideoFrame(cv,{timestamp:f.timestamp,duration:f.duration||undefined});f.close();enc.encode(nf,{keyFrame:key});nf.close()}
     else{enc.encode(f,{keyFrame:key});f.close()}}});
   dec.configure({codec:vt.codec,codedWidth:cw,codedHeight:ch,description:d.vdesc,hardwareAcceleration:'prefer-hardware'});
   const ts=vt.timescale;let i=0,secs=0;
   for(const smp of samples){
     if(fail)throw fail;
-    if(!doMux&&smp.is_sync&&i>0)n=0;   // probe segments restart on a keyframe
+    if(!doMux&&smp.is_sync&&i>0)n=0;
     dec.decode(new EncodedVideoChunk({type:smp.is_sync?'key':'delta',timestamp:Math.round(smp.cts/ts*1e6),duration:Math.round(smp.duration/ts*1e6),data:smp.data}));
     secs+=smp.duration/ts;
-    while(dec.decodeQueueSize>8||enc.encodeQueueSize>8)await new Promise(r=>setTimeout(r,4));
-    if(++i%15===0){onProg(i/samples.length);await new Promise(r=>setTimeout(r,0))}
+    while(dec.decodeQueueSize>8||enc.encodeQueueSize>8)await sleep(4);
+    if(++i%15===0){prog(i/samples.length);await sleep(0)}
   }
   await dec.flush();await enc.flush();dec.close();enc.close();if(fail)throw fail;
   if(!mux)return{vbytes,secs};
@@ -220,80 +406,41 @@ async function encodeRun(d,p,vb,samples,doMux,onProg){
   mux.finalize();
   return{blob:new Blob([mux.target.buffer],{type:'video/mp4'}),vbytes,secs};
 }
-async function shrink(){
-  if(!file)return;
-  if(!fastOK())return slowShrink();
-  try{localStorage.setItem('shrink',JSON.stringify({mb:limitMB}))}catch(e){}
-  $('go').disabled=true;$('save').hidden=$('again').hidden=true;$('prev').style.display='none';result=null;
-  const t0=Date.now(),lim=limitMB*1e6;
-  // one progress bar for the whole job: measuring 0-8%, encoding 8-100%; time left comes from the real speed so far
-  let base=0,span=0.08,label='Getting ready';
-  const prog=f=>{const F=Math.min(0.999,base+span*f),el=(Date.now()-t0)/1000,left=F>0.03?el*(1-F)/F:null;
-    $('fill').style.width=(F*100)+'%';$('of').textContent=label+' · '+Math.round(F*100)+'%'+(left!=null?' · '+tfmt(left)+' left':'')};
-  try{
-    const d=await demux();prog(0);
-    const p=planFast(d,shrinkFactor);let vb=p.vb;
-    if(d.dur>12&&meta.size>lim){
-      label='Measuring';const pr=await encodeRun(d,p,p.vb,probeSamples(d),false,prog);
-      const ratio=pr.vbytes*8/pr.secs/p.vb;vb=Math.round(p.vb/Math.min(2,Math.max(0.5,ratio)));
-    }
-    base=0.08;span=0.92;label='Shrinking';
-    let r=await encodeRun(d,p,vb,d.v,true,prog);
-    for(let k=0;k<2&&r.blob.size>lim;k++){   // rare: still over, so re-run a bit lower
-      vb=Math.round(vb*((lim*0.97-d.abytes)/(r.blob.size-d.abytes)));base=0.6;span=0.4;label='Fine-tuning';
-      r=await encodeRun(d,p,vb,d.v,true,prog);
-    }
-    result=r.blob;result.name=file.name.replace(/\.[^.]+$/,'')+'-'+Math.round(limitMB)+'mb.mp4';
-    const fits=result.size<=lim,secs=Math.round((Date.now()-t0)/1000);
-    $('out').textContent=fmt(result.size);$('of').textContent=(fits?'fits under '+limitMB+' MB':'still over '+limitMB+' MB')+' · '+p.W+'×'+p.H;
-    $('fill').style.width=Math.min(100,result.size/lim*100)+'%';
-    msg(fits?'Done in '+secs+' s. Check it below, then tap Save video.':'Still a little over: pick 720p or 480p and shrink again.',fits?'ok':'bad');
-    $('prev').src=URL.createObjectURL(result);$('prev').style.display='block';
-    $('save').hidden=!dl;$('again').hidden=fits;$('go').disabled=false;
-  }catch(err){
-    msg('Fast mode failed ('+String(err&&err.message||err).slice(0,60)+'), using slow mode…','bad');
-    $('go').disabled=false;return slowShrink();
+async function shrinkVideo(){
+  const L=limitBytes();
+  if(fastOK()){
+    try{
+      phase('Reading',0,.02);prog(0);
+      const d=await demux(),p=planFast(d,L);let vb=p.vb;
+      if(d.dur>12&&(!L||file.size>L)){phase('Measuring',.02,.06);const pr=await encodeRun(d,p,p.vb,probeSamples(d),false);
+        const ratio=pr.vbytes*8/pr.secs/p.vb;vb=Math.round(p.vb/Math.min(2,Math.max(0.5,ratio)))}
+      phase('Shrinking',.08,.92);let r=await encodeRun(d,p,vb,d.v,true);
+      for(let k=0;L&&k<2&&r.blob.size>L;k++){vb=Math.round(vb*((L*0.97-d.abytes)/(r.blob.size-d.abytes)));phase('Fine-tuning',.6,.4);r=await encodeRun(d,p,vb,d.v,true)}
+      if(!L&&r.blob.size>=file.size)return{blob:file,name:file.name,note:'already small',warn:'This video is already about as small as it gets at good quality. Pick a size to go further.'};
+      return{blob:r.blob,name:base(file.name)+'-fitsy.mp4',note:p.W+'×'+p.H};
+    }catch(err){msg('Fast mode is not available for this video, using slow mode (plays it once)…','bad')}
   }
+  return slowVideo(L);
 }
-
-async function slowShrink(){
-  const p=plan(),type=mime();if(!p||!type)return;
-  try{localStorage.setItem('shrink',JSON.stringify({mb:limitMB}))}catch(e){}
-  $('go').disabled=true;$('save').hidden=$('again').hidden=true;$('prev').style.display='none';result=null;
-  msg('Shrinking… keep this screen open.');
+// fallback: plays the video once in real time and re-records it
+async function slowVideo(L){
+  const type=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t));
+  if(!type)throw new Error('this browser cannot re-encode video');
+  const target=L?L*0.85*extraFactor:file.size*0.5,vbr=Math.max(150000,Math.floor(target*8/meta.dur-96000));
+  const short=Math.min(meta.w,meta.h),h=Math.min(short,res==='auto'?(vbr>4.5e6?1080:vbr>2.2e6?720:vbr>1e6?540:480):+res),s=h/short,W=Math.round(meta.w*s/2)*2,H=Math.round(meta.h*s/2)*2;
   const v=document.createElement('video');v.playsInline=true;v.src=URL.createObjectURL(file);v.preload='auto';
-  const c=document.createElement('canvas');c.width=p.W;c.height=p.H;const g=c.getContext('2d');
+  const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
   const ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
-  const src=ac.createMediaElementSource(v),dest=ac.createMediaStreamDestination();src.connect(dest);
-  const stream=c.captureStream(p.fps);for(const t of dest.stream.getAudioTracks())stream.addTrack(t);
-  const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:p.vbr,audioBitsPerSecond:p.aud});
-  const parts=[];let bytes=0;rec.ondataavailable=e=>{if(e.data.size){parts.push(e.data);bytes+=e.data.size}};
-  const done=new Promise(r=>rec.onstop=r);
-  await new Promise(r=>{v.oncanplay=r;v.load()});
-  let live=true;const paint=()=>{if(!live)return;g.drawImage(v,0,0,p.W,p.H);
-    const f=Math.min(1,v.currentTime/meta.dur);$('fill').style.width=(f*100)+'%';$('out').textContent=fmt(bytes);
-    $('of').textContent=Math.round(f*100)+'% · '+tfmt(Math.max(0,meta.dur-v.currentTime))+' left';
-    if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(paint);else requestAnimationFrame(paint)};
-  rec.start(1000);await v.play().catch(err=>{msg('Playback was blocked. Tap Shrink again.','bad')});paint();
-  await new Promise(r=>v.onended=r);live=false;g.drawImage(v,0,0,p.W,p.H);
-  await new Promise(r=>setTimeout(r,300));rec.stop();await done;ac.close();URL.revokeObjectURL(v.src);
+  const srcN=ac.createMediaElementSource(v),dest=ac.createMediaStreamDestination();srcN.connect(dest);
+  const stream=c.captureStream(30);for(const t of dest.stream.getAudioTracks())stream.addTrack(t);
+  const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:vbr,audioBitsPerSecond:96000});
+  const parts=[];rec.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};const done=new Promise(r=>rec.onstop=r);
+  await new Promise(r=>{v.oncanplay=r;v.load()});phase('Shrinking (slow mode)',0,1);
+  let live=true;const paint=()=>{if(!live)return;g.drawImage(v,0,0,W,H);prog(v.currentTime/meta.dur);if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(paint);else requestAnimationFrame(paint)};
+  rec.start(1000);await v.play();paint();await new Promise(r=>v.onended=r);live=false;await sleep(300);rec.stop();await done;ac.close();URL.revokeObjectURL(v.src);
   const ext=type.startsWith('video/mp4')?'mp4':'webm';
-  result=new Blob(parts,{type:type.split(';')[0]});result.name=file.name.replace(/\.[^.]+$/,'')+'-'+Math.round(limitMB)+'mb.'+ext;
-  const fits=result.size<=limitMB*1e6;
-  $('out').textContent=fmt(result.size);$('of').textContent=fits?'fits under '+limitMB+' MB':'still over '+limitMB+' MB';
-  $('fill').style.width=Math.min(100,result.size/(limitMB*1e6)*100)+'%';$('lim').style.left='100%';
-  msg(fits?'Done. Check it below, then tap Save video.':'A little over. Tap Smaller to try again.',fits?'ok':'bad');
-  $('prev').src=URL.createObjectURL(result);$('prev').style.display='block';
-  $('save').hidden=!dl;$('again').hidden=false;$('go').disabled=false;
+  return{blob:new Blob(parts,{type:type.split(';')[0]}),name:base(file.name)+'-fitsy.'+ext,note:W+'×'+H};
 }
-
-$('save').addEventListener('click',async()=>{
-  if(!result)return;
-  const f=new File([result],result.name,{type:result.type||'video/mp4'});
-  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});msg('Shared: '+f.name,'ok');return}}
-  catch(e){if(e&&e.name==='AbortError'){msg('Cancelled.');return}}
-  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();msg('Downloaded: '+f.name,'ok');
-});
 
 draw();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
