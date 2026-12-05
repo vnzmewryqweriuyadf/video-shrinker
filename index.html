@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Video Shrinker</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Shrinker"><meta name="theme-color" content="#101418">
+<style>
+/* VOICE: a pocket utility, calm and exact.
+   IDEA: a postal scale: you set the weight limit, it tells you if the parcel fits.
+   PICTURE: the size gauge (original vs target vs result) is the hero, live while encoding.
+   COLOUR and TYPE: white ground, ink #101418, one warm-yellow slab #ffd84a on the result figure; Manrope.
+   LAYOUT: one column, phone first: pick file, pick limit, big gauge, one button, save. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101418);--ink:light-dark(#101418,#eef1f4);--mute:light-dark(#5b6470,#9aa4b0);--line:light-dark(#e3e7ec,#262d36);--card:light-dark(#f6f7f9,#171d25);--hi:#ffd84a;--ok:#0a8a52;--bad:#d23b2f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,system-ui,sans-serif;overflow-x:clip}
+main{max-width:560px;margin:0 auto;padding:clamp(20px,4vw,40px) 16px 48px}
+h1{font-size:34px;line-height:1.05;margin:0 0 6px;font-weight:800;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 22px}
+.pick{display:flex;align-items:center;gap:12px;border:2px dashed var(--line);border-radius:14px;padding:16px;cursor:pointer;min-height:64px}
+.pick input{position:absolute;opacity:0;width:1px;height:1px}
+.pick b{font-size:17px}.pick span{color:var(--mute);font-size:14px;display:block;overflow-wrap:anywhere}
+.lbl{font-size:13px;color:var(--mute);margin:22px 0 8px;font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button,.btn{font:inherit;font-weight:700;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:10px 16px;min-height:44px;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips input{font:inherit;font-size:16px;width:96px;border:1.5px solid var(--line);border-radius:999px;padding:9px 14px;background:var(--card);color:var(--ink);min-height:44px}
+button:focus-visible,input:focus-visible,.pick:focus-within{outline:3px solid #0a5cff;outline-offset:2px}
+.gauge{margin:26px 0 8px;background:var(--card);border-radius:16px;padding:20px}
+.big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.big .n{font-size:clamp(40px,12vw,56px);font-weight:800;line-height:1;background:var(--hi);color:#101418;padding:4px 10px;border-radius:8px;white-space:nowrap}
+.big .of{color:var(--mute);white-space:nowrap}
+.bar{position:relative;height:14px;border-radius:7px;background:var(--line);margin:18px 0 8px;overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--ink);border-radius:7px;width:0;transition:width .3s}
+.bar .lim{position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--bad)}
+.rows{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;font-size:14px;margin-top:12px}
+.rows dt{color:var(--mute)}.rows dd{margin:0;text-align:right;white-space:nowrap;font-weight:700}
+.go{width:100%;margin-top:18px;background:var(--ink);color:var(--bg);border-color:var(--ink);font-size:17px;min-height:52px}
+.go:disabled{opacity:.45;cursor:default}
+.row2{display:flex;gap:10px;margin-top:10px}.row2 .btn{flex:1}
+.msg{font-size:14px;margin-top:12px;min-height:22px}.msg.bad{color:var(--bad)}.msg.ok{color:var(--ok)}
+video{width:100%;max-height:300px;border-radius:12px;margin-top:16px;background:#000;display:none}
+details{margin-top:28px;color:var(--mute);font-size:14px}summary{cursor:pointer;font-weight:700;color:var(--ink);min-height:44px;display:flex;align-items:center}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style></head><body><main>
+<h1>Shrink a video to fit</h1>
+<p class="sub">Pick a video, pick the size limit, tap Shrink. Everything stays on your phone.</p>
+
+<label class="pick" for="file"><input type="file" id="file" accept="video/*">
+  <div><b id="fname">Choose a video</b><span id="finfo">From Photos or Files</span></div></label>
+
+<div class="lbl">Size limit</div>
+<div class="chips" id="chips">
+  <button data-mb="10" aria-pressed="true">10 MB · Discord</button>
+  <button data-mb="25">25 MB</button>
+  <button data-mb="50">50 MB</button>
+  <button data-mb="100">100 MB</button>
+  <input id="custom" type="number" inputmode="decimal" min="1" step="1" placeholder="MB" aria-label="Custom size in MB">
+</div>
+
+<div class="lbl">Quality</div>
+<div class="chips" id="res">
+  <button data-res="auto" aria-pressed="true">Auto</button>
+  <button data-res="1080">1080p</button>
+  <button data-res="720">720p</button>
+  <button data-res="480">480p</button>
+</div>
+
+<section class="gauge" aria-live="polite">
+  <div class="big"><span class="n" id="out">–</span><span class="of" id="of">pick a video</span></div>
+  <div class="bar"><i id="fill"></i><span class="lim" id="lim" style="left:100%"></span></div>
+  <dl class="rows" id="rows"></dl>
+</section>
+
+<button class="btn go" id="go" disabled>Shrink</button>
+<div class="row2"><button class="btn" id="save" hidden>Save video</button><button class="btn" id="again" hidden>Smaller</button></div>
+<div class="msg" id="msg"></div>
+<video id="prev" controls playsinline></video>
+
+<details><summary>How it works</summary>
+<p>Your phone's video chip re-encodes the picture at the bit rate that fits your limit and keeps the original sound as is. If a pass lands over the limit, it tries again by itself, up to 4 times. MP4 and MOV videos (iPhone, CapCut) use this fast mode; anything else falls back to slow mode, which plays the video once in real time.</p>
+<p>Very long videos at a small limit get blurry: 10 MB fits about 1 minute at 720p or 3 minutes at 480p. Trim first in Photos if quality matters.</p>
+<p>Works offline once it has been opened. Save opens the share sheet: tap Save Video to put it in Photos, or send it straight to Discord.</p></details>
+</main>
+<script src="mp4box.all.min.js"></script>
+<script src="mp4-muxer.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+let file=null,meta=null,limitMB=10,res='auto',result=null,shrinkFactor=1,dl=true;
+const fmt=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':(b/1e6).toFixed(b<1e7?2:1)+' MB';
+const tfmt=s=>{s=Math.round(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const mime=()=>['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t))||'';
+
+function plan(){
+  if(!meta)return null;
+  const target=limitMB*1e6*0.92*shrinkFactor, aud=meta.dur>240?64000:96000;
+  const vbr=Math.max(150000,Math.floor(target*8/meta.dur-aud));
+  let h=res==='auto'?(vbr>4.5e6?1080:vbr>2.2e6?720:vbr>1e6?540:vbr>500000?480:360):+res;
+  const short=Math.min(meta.w,meta.h);h=Math.min(h,short);
+  const s=h/short,W=Math.round(meta.w*s/2)*2,H=Math.round(meta.h*s/2)*2;
+  return{vbr,aud,W,H,fps:Math.min(30,meta.fps||30)};
+}
+function draw(){
+  const p=plan(),rows=$('rows');
+  $('lim').style.left='100%';
+  if(!meta){rows.innerHTML='';return}
+  const fits=meta.size<=limitMB*1e6;
+  if(!result){$('out').textContent=fmt(meta.size);$('of').textContent=fits?'already under '+limitMB+' MB':'now · limit '+limitMB+' MB';
+    $('fill').style.width='100%';$('lim').style.left=Math.min(100,limitMB*1e6/meta.size*100)+'%'}
+  rows.innerHTML=[['Original',fmt(meta.size)],['Length',tfmt(meta.dur)],['Original size',meta.w+'×'+meta.h],
+    ['New size',p.W+'×'+p.H],['Video bit rate',(p.vbr/1e6).toFixed(2)+' Mbps'],['Time to shrink','about '+tfmt(meta.dur)]]
+    .map(r=>'<dt>'+r[0]+'</dt><dd>'+r[1]+'</dd>').join('');
+  $('go').disabled=!file||!mime();
+  if(!mime())msg('This browser cannot record video. Open the page in Safari or Chrome.','bad');
+}
+function msg(t,c){const m=$('msg');m.textContent=t;m.className='msg '+(c||'')}
+function setChip(group,btn){for(const b of group.querySelectorAll('button'))b.setAttribute('aria-pressed',b===btn?'true':'false')}
+
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;setChip($('chips'),b);limitMB=+b.dataset.mb;$('custom').value='';shrinkFactor=1;result=null;draw()});
+$('custom').addEventListener('input',e=>{const v=parseFloat(e.target.value);if(v>0){setChip($('chips'),null);limitMB=v;shrinkFactor=1;result=null;draw()}});
+$('res').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;setChip($('res'),b);res=b.dataset.res;draw()});
+try{const s=JSON.parse(localStorage.getItem('shrink')||'{}');if(s.mb){limitMB=s.mb;const b=document.querySelector('[data-mb="'+s.mb+'"]');if(b)setChip($('chips'),b);else{setChip($('chips'),null);$('custom').value=s.mb}}}catch(e){}
+
+$('file').addEventListener('change',async e=>{
+  file=e.target.files[0];result=null;shrinkFactor=1;$('save').hidden=$('again').hidden=true;$('prev').style.display='none';msg('');
+  if(!file)return;
+  $('fname').textContent=file.name;$('finfo').textContent='Reading…';
+  const v=document.createElement('video');v.preload='metadata';v.muted=true;v.playsInline=true;v.src=URL.createObjectURL(file);
+  await new Promise((ok,no)=>{v.onloadedmetadata=ok;v.onerror=()=>no()}).catch(()=>{});
+  if(!v.duration||!isFinite(v.duration)){$('finfo').textContent='Could not read this video';meta=null;draw();return}
+  meta={dur:v.duration,w:v.videoWidth||1080,h:v.videoHeight||1920,size:file.size,fps:30};
+  $('finfo').textContent=fmt(file.size)+' · '+tfmt(v.duration);URL.revokeObjectURL(v.src);draw();
+});
+
+$('go').addEventListener('click',shrink);
+$('again').addEventListener('click',()=>{shrinkFactor*=result&&result.size>limitMB*1e6?limitMB*1e6/result.size*0.95:0.8;shrink()});
+
+// FAST PATH: hardware encoder (WebCodecs). Reads the file once, keeps the original audio untouched,
+// re-encodes only the video at the bit rate that fits, and retries by itself if it lands over the limit.
+let demuxed=null;
+const fastOK=()=>!!(window.VideoEncoder&&window.VideoDecoder&&window.MP4Box&&window.Mp4Muxer&&file&&(/\.(mp4|mov|m4v)$/i.test(file.name||'')||/mp4|quicktime/.test(file.type)));
+async function demux(){
+  if(demuxed&&demuxed.file===file)return demuxed;
+  msg('Reading the video…');
+  const buf=await file.arrayBuffer();buf.fileStart=0;
+  const mp=MP4Box.createFile(),out={file,v:[],a:[]};
+  const ready=new Promise((ok,no)=>{mp.onReady=ok;mp.onError=no});
+  mp.onSamples=(id,u,s)=>{(id===out.vt.id?out.v:out.a).push(...s)};
+  mp.appendBuffer(buf);mp.flush();
+  const info=await ready;
+  out.vt=info.videoTracks[0];out.at=info.audioTracks[0];if(!out.vt)throw new Error('no video track');
+  const desc=t=>{const e=mp.getTrackById(t.id).mdia.minf.stbl.stsd.entries[0];return e};
+  const ve=desc(out.vt),box=ve.avcC||ve.hvcC||ve.vpcC||ve.av1C;
+  if(box){const DS=window.DataStream||MP4Box.DataStream,ds=new DS(undefined,0,DS.BIG_ENDIAN);box.write(ds);out.vdesc=new Uint8Array(ds.buffer,8)}
+  if(out.at){const ae=desc(out.at);let x=null;try{x=ae.esds.esd.descs[0].descs[0].data}catch(e){}
+    if(!x){const sr=out.at.audio.sample_rate,ch=out.at.audio.channel_count,fi=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000].indexOf(sr);
+      if(fi>=0){const v=(2<<11)|(fi<<7)|(ch<<3);x=new Uint8Array([v>>8,v&255])}}   // AAC-LC config built from rate + channels
+    out.adesc=x?new Uint8Array(x):null;if(!/^mp4a/.test(out.at.codec||''))out.adesc=null}
+  mp.setExtractionOptions(out.vt.id,null,{nbSamples:out.vt.nb_samples});
+  if(out.at)mp.setExtractionOptions(out.at.id,null,{nbSamples:out.at.nb_samples});
+  mp.start();mp.flush();
+  const m=out.vt.matrix||[65536,0,0,0,65536,0,0,0,1073741824];
+  out.rot=((Math.round(Math.atan2(m[1],m[0])*180/Math.PI/90)*90)%360+360)%360;
+  out.dur=out.vt.duration/out.vt.timescale||meta.dur;
+  out.abytes=out.a.reduce((s,x)=>s+x.size,0);
+  demuxed=out;return out;
+}
+async function pickCodec(W,H,br,fps){
+  for(const codec of ['avc1.640028','avc1.4d0028','avc1.42002a','avc1.42001f']){
+    const cfg={codec,width:W,height:H,bitrate:br,framerate:fps,bitrateMode:'constant',latencyMode:'quality',avc:{format:'avc'}};
+    try{if((await VideoEncoder.isConfigSupported(cfg)).supported)return cfg}catch(e){}
+    delete cfg.bitrateMode;try{if((await VideoEncoder.isConfigSupported(cfg)).supported)return cfg}catch(e){}
+  }
+  return null;
+}
+async function fastPass(d,factor){
+  const vt=d.vt,cw=vt.video.width,ch=vt.video.height,short=Math.min(cw,ch);
+  const target=limitMB*1e6*factor,vb=Math.max(120000,Math.floor((target*0.97-d.abytes-20000)*8/d.dur));
+  let h=res==='auto'?(vb>4.5e6?1080:vb>2.2e6?720:vb>1e6?540:vb>500000?480:360):+res;h=Math.min(h,short);
+  const s=h/short,W=Math.round(cw*s/2)*2,H=Math.round(ch*s/2)*2,fps=Math.min(60,Math.round(vt.nb_samples/d.dur)||30);
+  const cfg=await pickCodec(W,H,vb,fps);if(!cfg)throw new Error('encoder not supported');
+  const audio=d.at&&d.adesc?{codec:'aac',numberOfChannels:d.at.audio.channel_count,sampleRate:d.at.audio.sample_rate}:undefined;
+  const mux=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),fastStart:'in-memory',firstTimestampBehavior:'offset',
+    video:{codec:'avc',width:W,height:H,rotation:d.rot},audio});
+  let fail=null,done=0;
+  const enc=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>fail=e});enc.configure(cfg);
+  const scale=W!==cw||H!==ch,cv=scale?new OffscreenCanvas(W,H):null,g=cv&&cv.getContext('2d');
+  let n=0;const kf=Math.max(1,Math.round(fps*2));
+  const dec=new VideoDecoder({error:e=>fail=e,output:f=>{
+    const key=n++%kf===0;
+    if(scale){g.drawImage(f,0,0,W,H);const nf=new VideoFrame(cv,{timestamp:f.timestamp,duration:f.duration||undefined});f.close();enc.encode(nf,{keyFrame:key});nf.close()}
+    else{enc.encode(f,{keyFrame:key});f.close()}
+    done++}});
+  dec.configure({codec:vt.codec,codedWidth:cw,codedHeight:ch,description:d.vdesc,hardwareAcceleration:'prefer-hardware'});
+  const ts=vt.timescale;let i=0;
+  for(const smp of d.v){
+    if(fail)throw fail;
+    dec.decode(new EncodedVideoChunk({type:smp.is_sync?'key':'delta',timestamp:Math.round(smp.cts/ts*1e6),duration:Math.round(smp.duration/ts*1e6),data:smp.data}));
+    while(dec.decodeQueueSize>8||enc.encodeQueueSize>8)await new Promise(r=>setTimeout(r,4));
+    if(++i%15===0){const f=i/d.v.length;$('fill').style.width=(f*100)+'%';$('of').textContent='pass '+passNo+' · '+Math.round(f*100)+'%';await new Promise(r=>setTimeout(r,0))}
+  }
+  await dec.flush();await enc.flush();dec.close();enc.close();if(fail)throw fail;
+  if(audio){const at=d.at.timescale;let first=true;
+    for(const smp of d.a){mux.addAudioChunkRaw(smp.data,'key',Math.round(smp.cts/at*1e6),Math.round(smp.duration/at*1e6),
+      first?{decoderConfig:{codec:/^mp4a\.40\.\d/.test(d.at.codec)?d.at.codec:'mp4a.40.2',numberOfChannels:audio.numberOfChannels,sampleRate:audio.sampleRate,description:d.adesc}}:undefined);first=false}}
+  mux.finalize();
+  return{blob:new Blob([mux.target.buffer],{type:'video/mp4'}),W,H,vb};
+}
+let passNo=1;
+async function shrink(){
+  if(!file)return;
+  if(!fastOK())return slowShrink();
+  try{localStorage.setItem('shrink',JSON.stringify({mb:limitMB}))}catch(e){}
+  $('go').disabled=true;$('save').hidden=$('again').hidden=true;$('prev').style.display='none';result=null;
+  const t0=Date.now();
+  try{
+    const d=await demux();let factor=shrinkFactor,r=null,best=null;
+    for(passNo=1;passNo<=4;passNo++){
+      msg('Shrinking (pass '+passNo+')…');
+      r=await fastPass(d,factor);
+      const sz=r.blob.size,lim=limitMB*1e6;
+      if(sz<=lim&&(sz>=lim*0.82||passNo>=3||meta.size<=lim))break;   // under the limit and close enough: done
+      if(sz<=lim){best=r;factor*=Math.min(1.5,lim/sz*0.95);continue}   // well under: one more pass for better quality
+      factor*=limitMB*1e6/r.blob.size*0.96;
+    }
+    if(r.blob.size>limitMB*1e6&&best)r=best;
+    shrinkFactor=factor;result=r.blob;result.name=file.name.replace(/\.[^.]+$/,'')+'-'+Math.round(limitMB)+'mb.mp4';
+    const fits=result.size<=limitMB*1e6,secs=((Date.now()-t0)/1000).toFixed(0);
+    $('out').textContent=fmt(result.size);$('of').textContent=(fits?'fits under '+limitMB+' MB':'still over '+limitMB+' MB')+' · '+r.W+'×'+r.H;
+    $('fill').style.width=Math.min(100,result.size/(limitMB*1e6)*100)+'%';
+    msg((fits?'Done in '+secs+' s. Check it below, then tap Save video.':'Still over after 4 tries: pick 720p or 480p and shrink again.'),fits?'ok':'bad');
+    $('prev').src=URL.createObjectURL(result);$('prev').style.display='block';
+    $('save').hidden=!dl;$('again').hidden=fits;$('go').disabled=false;
+  }catch(err){
+    msg('Fast mode failed ('+String(err&&err.message||err).slice(0,60)+'), using slow mode…','bad');
+    $('go').disabled=false;return slowShrink();
+  }
+}
+
+async function slowShrink(){
+  const p=plan(),type=mime();if(!p||!type)return;
+  try{localStorage.setItem('shrink',JSON.stringify({mb:limitMB}))}catch(e){}
+  $('go').disabled=true;$('save').hidden=$('again').hidden=true;$('prev').style.display='none';result=null;
+  msg('Shrinking… keep this screen open.');
+  const v=document.createElement('video');v.playsInline=true;v.src=URL.createObjectURL(file);v.preload='auto';
+  const c=document.createElement('canvas');c.width=p.W;c.height=p.H;const g=c.getContext('2d');
+  const ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
+  const src=ac.createMediaElementSource(v),dest=ac.createMediaStreamDestination();src.connect(dest);
+  const stream=c.captureStream(p.fps);for(const t of dest.stream.getAudioTracks())stream.addTrack(t);
+  const rec=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:p.vbr,audioBitsPerSecond:p.aud});
+  const parts=[];let bytes=0;rec.ondataavailable=e=>{if(e.data.size){parts.push(e.data);bytes+=e.data.size}};
+  const done=new Promise(r=>rec.onstop=r);
+  await new Promise(r=>{v.oncanplay=r;v.load()});
+  let live=true;const paint=()=>{if(!live)return;g.drawImage(v,0,0,p.W,p.H);
+    const f=Math.min(1,v.currentTime/meta.dur);$('fill').style.width=(f*100)+'%';$('out').textContent=fmt(bytes);
+    $('of').textContent=Math.round(f*100)+'% · '+tfmt(Math.max(0,meta.dur-v.currentTime))+' left';
+    if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(paint);else requestAnimationFrame(paint)};
+  rec.start(1000);await v.play().catch(err=>{msg('Playback was blocked. Tap Shrink again.','bad')});paint();
+  await new Promise(r=>v.onended=r);live=false;g.drawImage(v,0,0,p.W,p.H);
+  await new Promise(r=>setTimeout(r,300));rec.stop();await done;ac.close();URL.revokeObjectURL(v.src);
+  const ext=type.startsWith('video/mp4')?'mp4':'webm';
+  result=new Blob(parts,{type:type.split(';')[0]});result.name=file.name.replace(/\.[^.]+$/,'')+'-'+Math.round(limitMB)+'mb.'+ext;
+  const fits=result.size<=limitMB*1e6;
+  $('out').textContent=fmt(result.size);$('of').textContent=fits?'fits under '+limitMB+' MB':'still over '+limitMB+' MB';
+  $('fill').style.width=Math.min(100,result.size/(limitMB*1e6)*100)+'%';$('lim').style.left='100%';
+  msg(fits?'Done. Check it below, then tap Save video.':'A little over. Tap Smaller to try again.',fits?'ok':'bad');
+  $('prev').src=URL.createObjectURL(result);$('prev').style.display='block';
+  $('save').hidden=!dl;$('again').hidden=false;$('go').disabled=false;
+}
+
+$('save').addEventListener('click',async()=>{
+  if(!result)return;
+  const f=new File([result],result.name,{type:result.type||'video/mp4'});
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});msg('Shared: '+f.name,'ok');return}}
+  catch(e){if(e&&e.name==='AbortError'){msg('Cancelled.');return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();msg('Downloaded: '+f.name,'ok');
+});
+
+draw();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script></body></html>
