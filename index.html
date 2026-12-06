@@ -97,7 +97,7 @@ footer{margin-top:24px;font-size:13px;color:var(--mute)}footer a{color:inherit}
 <p><b>PDFs:</b> it re-compresses the pictures inside and keeps the text sharp and selectable. If that is not enough for a tiny limit, it turns pages into images, and tells you.</p>
 <p><b>Auto</b> picks a good balance: a big size cut with no visible loss.</p>
 <p>Everything happens on your phone and works offline. Save opens the share sheet: Save to Photos or Files, or send it straight to a chat, Mail or Messages.</p></details>
-<footer>Fitsy · <a href="privacy.html">Privacy</a> · No account, no uploads.</footer>
+<footer>Fitsy · <a href="privacy.html">Privacy</a> · No account, no uploads.<br>Version 9 · <button id="upd" type="button" style="font:inherit;color:inherit;background:none;border:0;padding:8px 0;text-decoration:underline;cursor:pointer">Update now</button></footer>
 </main>
 <script src="mp4box.all.min.js"></script>
 <script src="mp4-muxer.min.js"></script>
@@ -536,6 +536,12 @@ async function slowVideo(L){
 
 draw();
 if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{});
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!busy&&!file)location.reload()})}   // new version: switch to it right away unless the user is mid-task
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!busy&&!file)location.reload()})}
+document.getElementById('upd').addEventListener('click',async e=>{   // throw away the saved offline copy and load the newest version
+  e.target.textContent='Updating…';
+  try{if('serviceWorker' in navigator)for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister()}catch(x){}
+  try{for(const k of await caches.keys())await caches.delete(k)}catch(x){}
+  location.replace(location.pathname+'?v='+Date.now());
+});   // new version: switch to it right away unless the user is mid-task
 }
 </script></body></html>
