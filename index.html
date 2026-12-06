@@ -97,7 +97,7 @@ footer{margin-top:24px;font-size:13px;color:var(--mute)}footer a{color:inherit}
 <p><b>PDFs:</b> it re-compresses the pictures inside and keeps the text sharp and selectable. If that is not enough for a tiny limit, it turns pages into images, and tells you.</p>
 <p><b>Auto</b> picks a good balance: a big size cut with no visible loss.</p>
 <p>Everything happens on your phone and works offline. Save opens the share sheet: Save to Photos or Files, or send it straight to a chat, Mail or Messages.</p></details>
-<footer>Fitsy · <a href="privacy.html">Privacy</a> · No account, no uploads.<br>Version 10 · <button id="upd" type="button" style="font:inherit;color:inherit;background:none;border:0;padding:8px 0;text-decoration:underline;cursor:pointer">Update now</button></footer>
+<footer>Fitsy · <a href="privacy.html">Privacy</a> · No account, no uploads.<br>Version 11 · <button id="upd" type="button" style="font:inherit;color:inherit;background:none;border:0;padding:8px 0;text-decoration:underline;cursor:pointer">Update now</button></footer>
 </main>
 <script src="mp4box.all.min.js"></script>
 <script src="mp4-muxer.min.js"></script>
@@ -454,23 +454,33 @@ async function encodeRun(d,p,vb,samples,doMux){
   const enc=new VideoEncoder({output:(c,m)=>{vbytes+=c.byteLength;if(mux)mux.addVideoChunk(c,m)},error:e=>fail=e});enc.configure(cfg);
   const scale=W!==cw||H!==ch,cv=scale?new OffscreenCanvas(W,H):null,g=cv&&cv.getContext('2d');
   let n=0,nextT=-Infinity,lastT=-Infinity;const kf=Math.max(1,Math.round(fps*2)),gap=1e6/fps*0.9;
-  const dec=new VideoDecoder({error:e=>fail=e,output:f=>{
+  const onFrame=f=>{
     if(f.timestamp<lastT)nextT=-Infinity;lastT=f.timestamp;   // probe jumps between spots
     if(f.timestamp<nextT){f.close();return}nextT=f.timestamp+gap;   // drop extra frames above the output frame rate
     const key=n++%kf===0;
     if(scale){g.drawImage(f,0,0,W,H);const nf=new VideoFrame(cv,{timestamp:f.timestamp,duration:f.duration||undefined});f.close();enc.encode(nf,{keyFrame:key});nf.close()}
-    else{enc.encode(f,{keyFrame:key});f.close()}}});
-  dec.configure({codec:vt.codec,codedWidth:cw,codedHeight:ch,description:d.vdesc,hardwareAcceleration:'prefer-hardware'});
-  const ts=vt.timescale,rd=reader();let i=0,secs=0;
+    else{enc.encode(f,{keyFrame:key});f.close()}};
+  // Safari's decoder sometimes gives up on a frame ("Decoder failure"): start a fresh decoder and carry on from the next keyframe
+  let dec=null,decErr=null,resets=0,skip=false,good=0;
+  const mkDec=()=>{dec=new VideoDecoder({error:e=>decErr=e,output:f=>{good++;onFrame(f)}});dec.configure({codec:vt.codec,codedWidth:cw,codedHeight:ch,description:d.vdesc})};
+  mkDec();
+  const ts=vt.timescale,rd=reader();let i=0,secs=0,prevNum=-2;
+  const where=()=>' at '+Math.round(i/samples.length*100)+'% (frame '+i+' of '+samples.length+', '+good+' decoded)';
   for(const smp of samples){
     if(fail)throw fail;
-    if(!doMux&&smp.is_sync&&i>0)n=0;
-    dec.decode(new EncodedVideoChunk({type:smp.is_sync?'key':'delta',timestamp:Math.round(smp.cts/ts*1e6),duration:Math.round(smp.duration/ts*1e6),data:await rd(smp)}));
+    if(decErr){if(++resets>40)throw new Error(String(decErr.message||decErr)+where());decErr=null;try{dec.close()}catch(e){}mkDec();skip=true}
+    const jump=smp.number!==undefined&&prevNum>=0&&smp.number!==prevNum+1;prevNum=smp.number??-2;
+    if(jump){try{await dec.flush()}catch(e){}if(decErr)continue}
     secs+=smp.duration/ts;
-    while(dec.decodeQueueSize>8||enc.encodeQueueSize>8)await sleep(4);
+    if(skip&&!smp.is_sync){i++;continue}skip=false;
+    if(!doMux&&smp.is_sync&&i>0)n=0;
+    try{dec.decode(new EncodedVideoChunk({type:smp.is_sync?'key':'delta',timestamp:Math.round(smp.cts/ts*1e6),duration:Math.round(smp.duration/ts*1e6),data:await rd(smp)}))}catch(e){decErr=decErr||e}
+    while((dec.decodeQueueSize>8||enc.encodeQueueSize>8)&&!decErr&&!fail)await sleep(4);
     if(++i%15===0){prog(i/samples.length);await sleep(0)}
   }
-  await dec.flush();await enc.flush();dec.close();enc.close();if(fail)throw fail;
+  try{await dec.flush()}catch(e){}
+  if(!good)throw new Error('Decoder failure'+where());
+  await enc.flush();try{dec.close()}catch(e){}enc.close();if(fail)throw fail;
   if(!mux)return{vbytes,secs};
   let abytes=0;
   if(audio&&p.ab){const at=d.at.timescale,ra=reader();
