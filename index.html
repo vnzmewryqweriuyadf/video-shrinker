@@ -97,7 +97,7 @@ footer{margin-top:24px;font-size:13px;color:var(--mute)}footer a{color:inherit}
 <p><b>PDFs:</b> it re-compresses the pictures inside and keeps the text sharp and selectable. If that is not enough for a tiny limit, it turns pages into images, and tells you.</p>
 <p><b>Auto</b> picks a good balance: a big size cut with no visible loss.</p>
 <p>Everything happens on your phone and works offline. Save opens the share sheet: Save to Photos or Files, or send it straight to a chat, Mail or Messages.</p></details>
-<footer>Fitsy · <a href="privacy.html">Privacy</a> · No account, no uploads.<br>Version 9 · <button id="upd" type="button" style="font:inherit;color:inherit;background:none;border:0;padding:8px 0;text-decoration:underline;cursor:pointer">Update now</button></footer>
+<footer>Fitsy · <a href="privacy.html">Privacy</a> · No account, no uploads.<br>Version 10 · <button id="upd" type="button" style="font:inherit;color:inherit;background:none;border:0;padding:8px 0;text-decoration:underline;cursor:pointer">Update now</button></footer>
 </main>
 <script src="mp4box.all.min.js"></script>
 <script src="mp4-muxer.min.js"></script>
@@ -389,7 +389,11 @@ async function demux(){
   out.v=mp.getTrackById(out.vt.id).samples;out.a=out.at?mp.getTrackById(out.at.id).samples:[];
   const entry=t=>mp.getTrackById(t.id).mdia.minf.stbl.stsd.entries[0];
   const ve=entry(out.vt),box=ve.avcC||ve.hvcC||ve.vpcC||ve.av1C;
-  if(box){const DS=window.DataStream||MP4Box.DataStream,ds=new DS(undefined,0,DS.BIG_ENDIAN);box.write(ds);out.vdesc=new Uint8Array(ds.buffer,8)}
+  if(box){   // codec settings: copied straight from the file (mp4box can't re-write hvcC, the box in iPhone HEVC videos)
+    if(box.start!=null&&box.size>box.hdr_size){const raw=new Uint8Array(await file.slice(box.start+box.hdr_size,box.start+box.size).arrayBuffer());if(raw[0]===1)out.vdesc=raw}
+    if(!out.vdesc&&typeof box.write==='function'){const DS=window.DataStream||MP4Box.DataStream,ds=new DS(undefined,0,DS.BIG_ENDIAN);box.write(ds);out.vdesc=new Uint8Array(ds.buffer,8)}}
+  try{const ok=await VideoDecoder.isConfigSupported({codec:out.vt.codec,codedWidth:out.vt.video.width,codedHeight:out.vt.video.height,description:out.vdesc});if(!ok.supported)throw 0}
+  catch(e){throw new Error('this browser can\'t decode '+(/^(hvc|hev)/.test(out.vt.codec)?'HEVC':out.vt.codec)+' video')}
   if(out.at){const ae=entry(out.at);let x=null;try{x=ae.esds.esd.descs[0].descs[0].data}catch(e){}
     if(!x){const sr=out.at.audio.sample_rate,ch=out.at.audio.channel_count,fi=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000].indexOf(sr);
       if(fi>=0){const v=(2<<11)|(fi<<7)|(ch<<3);x=new Uint8Array([v>>8,v&255])}}
@@ -434,7 +438,8 @@ async function planFast(d,L){
   else{const srcvb=(file.size-d.abytes)*8/d.dur,px=Math.min(1080,short)/short;vb=Math.max(600000,Math.min(srcvb*0.5,6e6*px*px+1.5e6,(400e6-d.abytes)*8/d.dur)*extraFactor)}   // Auto: about half the size, capped at a clean 1080p bit rate
   let h=res==='auto'?(L?(vb>4.5e6?1080:vb>2.2e6?720:vb>1e6?540:vb>500000?480:360):1080):+res;h=Math.min(h,short);
   const s=h/short;
-  return{cw,ch,W:Math.round(cw*s/2)*2,H:Math.round(ch*s/2)*2,fps:Math.min(60,Math.round(d.v.length/d.dur)||30),vb:Math.round(vb),ab};
+  const fps=Math.min(60,Math.round(d.v.length/d.dur)||30);
+  return{cw,ch,W:Math.round(cw*s/2)*2,H:Math.round(ch*s/2)*2,fps:vb<3e6?Math.min(fps,30):fps,vb:Math.round(vb),ab};   // small targets: 30 fps looks the same and halves the work
 }
 function probeSamples(d){
   const v=d.v,ts=d.vt.timescale,out=[];
@@ -448,8 +453,11 @@ async function encodeRun(d,p,vb,samples,doMux){
   let fail=null,vbytes=0;
   const enc=new VideoEncoder({output:(c,m)=>{vbytes+=c.byteLength;if(mux)mux.addVideoChunk(c,m)},error:e=>fail=e});enc.configure(cfg);
   const scale=W!==cw||H!==ch,cv=scale?new OffscreenCanvas(W,H):null,g=cv&&cv.getContext('2d');
-  let n=0;const kf=Math.max(1,Math.round(fps*2));
-  const dec=new VideoDecoder({error:e=>fail=e,output:f=>{const key=n++%kf===0;
+  let n=0,nextT=-Infinity,lastT=-Infinity;const kf=Math.max(1,Math.round(fps*2)),gap=1e6/fps*0.9;
+  const dec=new VideoDecoder({error:e=>fail=e,output:f=>{
+    if(f.timestamp<lastT)nextT=-Infinity;lastT=f.timestamp;   // probe jumps between spots
+    if(f.timestamp<nextT){f.close();return}nextT=f.timestamp+gap;   // drop extra frames above the output frame rate
+    const key=n++%kf===0;
     if(scale){g.drawImage(f,0,0,W,H);const nf=new VideoFrame(cv,{timestamp:f.timestamp,duration:f.duration||undefined});f.close();enc.encode(nf,{keyFrame:key});nf.close()}
     else{enc.encode(f,{keyFrame:key});f.close()}}});
   dec.configure({codec:vt.codec,codedWidth:cw,codedHeight:ch,description:d.vdesc,hardwareAcceleration:'prefer-hardware'});
@@ -509,7 +517,7 @@ async function shrinkVideo(){
       const{r,p}=await fitPiece(d,L);
       if(!L&&r.blob.size>=file.size)return{blob:file,name:file.name,note:'already small',warn:'This video is already about as small as it gets at good quality. Pick a size to go further.'};
       return{blob:r.blob,name:base(file.name)+'-fitsy.mp4',note:p.W+'×'+p.H};
-    }catch(err){part0=0;partSpan=1;partTag='';if(parts>1)throw err;msg('Fast mode is not available for this video, using slow mode (plays it once)…','bad')}
+    }catch(err){part0=0;partSpan=1;partTag='';if(parts>1)throw err;console.warn('fast mode failed',err);msg('Fast mode failed ('+String(err&&err.message||err).slice(0,60)+'), using slow mode (plays it once)…','bad')}
   }
   if(parts>1)throw new Error('splitting into parts needs a newer browser');
   return slowVideo(L);
